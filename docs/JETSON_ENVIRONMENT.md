@@ -4,6 +4,8 @@
 정책은 [ENVIRONMENT_POLICY.md](ENVIRONMENT_POLICY.md) 참조.
 
 - 수집 일자: **2026-08-31**
+- 갱신: **2026-11-17** — L4T R36.5.0 → **R36.5.2** 업데이트 및 `nvidia-jetpack` 메타패키지 설치 후 §1, §10-1 재측정.
+  CUDA / cuDNN / TensorRT / numpy 버전은 변동 없음.
 - 수집 호스트: `keti-kms`
 
 ---
@@ -14,14 +16,19 @@
 |---|---|---|
 | 보드 | Jetson Orin Nano 8GB **Super** DevKit | `TNSPEC 3767-300-0005-W.1-1-0-jetson-orin-nano-devkit-super-` |
 | Tegra chip | `TEGRA_CHIPID 0x23` (Orin) | `/etc/nv_boot_control.conf` |
-| L4T | **R36 REVISION 5.0** (JetPack 6.x) | `/etc/nv_tegra_release` |
-| L4T 빌드 | `GCID 43688277`, 2026-01-16, `KERNEL_VARIANT: oot` | 〃 |
-| 커널 | `5.15.185-tegra`, aarch64, SMP PREEMPT | `uname -a` |
+| L4T | **R36 REVISION 5.2** (2026-11-17 갱신, 이전 R36.5.0) | `/etc/nv_tegra_release` |
+| JetPack | **6.2.3** (`nvidia-jetpack 6.2.3+b81`) | `dpkg-query -W nvidia-jetpack` |
+| L4T 빌드 | `GCID 46426093`, 2026-07-16, `KERNEL_VARIANT: oot` (이전 `GCID 43688277`, 2026-01-16) | 〃 |
+| 커널 | `5.15.199-tegra`, aarch64 (이전 `5.15.185-tegra`) | `uname -r` |
 | OS | Ubuntu **22.04.5 LTS** (jammy) | `/etc/os-release` |
 | 전력 모드 | `MAXN_SUPER` (mode 2) | `nvpmodel -q` |
 | 부팅 스토리지 | `mmcblk0` (234 GB, 39% 사용) | `/etc/nv_boot_control.conf`, `df` |
 
-`dpkg-query -W 'nvidia-jetpack*'` → **해당 패키지 없음** (메타패키지 미설치. 개별 구성요소로 설치됨)
+`dpkg-query -W 'nvidia-jetpack*'` → `nvidia-jetpack`, `nvidia-jetpack-runtime`, `nvidia-jetpack-dev` **6.2.3+b81**
+(2026-11-17 설치. 이전에는 메타패키지 없이 개별 구성요소로만 설치되어 있었음.
+추가된 구성요소: `nvidia-opencv`, `nvidia-vpi`, `nvidia-tensorrt(-dev)`, `nvidia-nsight-systems`, `nvidia-nsight-graphics` 등 23개.
+설치 후 `check_environment.py` FAILURES none, `factory_runtime` 에서 cv2 4.8.0 / tensorrt 10.3.0 /
+onnxruntime-gpu 1.24.0 (TensorRT/CUDA/CPU EP) import 정상, `pip check` 결과는 §18 known issue 와 동일.)
 
 ## 2. CUDA / TensorRT
 
@@ -319,9 +326,10 @@ CUDA vs CPU logit 최대 절대차 `0.00058174` — 정상적인 부동소수점
 | libnvinfer | `/usr/lib/aarch64-linux-gnu/libnvinfer.so.10.3.0` (2024-09-15, 232 MB) |
 | CUDA | 12.6 (`nvcc V12.6.68`) |
 | cuDNN | `libcudnn9-cuda-12 9.3.0.75-1` |
-| L4T / kernel | R36.5.0 / 5.15.185-tegra |
+| L4T / kernel | R36.5.2 / 5.15.199-tegra (2026-11-17 갱신, 이전 R36.5.0 / 5.15.185-tegra) |
+| JetPack | 6.2.3 (`nvidia-jetpack 6.2.3+b81`) |
 
-TensorRT 는 CUDA **12.5** 빌드이고 시스템 CUDA 는 **12.6** 이다 (JetPack 6.x 표준 조합).
+TensorRT 는 CUDA **12.5** 빌드이고 시스템 CUDA 는 **12.6** 이다 (JetPack 6.2.x 표준 조합).
 
 ### 10-2. 동적 링크 — 문제 없음
 

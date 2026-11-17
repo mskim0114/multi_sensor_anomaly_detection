@@ -25,7 +25,8 @@
 
 ```text
 Board compatible: nvidia,p3768-0000+p3767-0005-super
-L4T: R36.5.0
+L4T: R36.5.2 (2026-11-17 갱신, 이전 R36.5.0)
+JetPack: 6.2.3 (nvidia-jetpack 6.2.3+b81)
 Python: 3.10.12
 CUDA toolkit: 12.6.11
 TensorRT: 10.3.0

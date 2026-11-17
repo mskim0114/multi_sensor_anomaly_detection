@@ -13,7 +13,8 @@
 # Only pin what has been verified. An unverified pin is worse than no pin,
 # because it turns a working resolution into a hard failure.
 #
-# Verified on: L4T R36.5.0, Ubuntu 22.04.5, Python 3.10.12, aarch64.
+# Verified on: L4T R36.5.2 (JetPack 6.2.3), Ubuntu 22.04.5, Python 3.10.12, aarch64.
+# (Originally verified on R36.5.0; re-checked 2026-11-17 after the R36.5.2 update.)
 
 # --- The critical constraint -------------------------------------------------
 # numpy MUST stay on 1.x: JetPack OpenCV / APT pandas / APT PIL are built

@@ -16,7 +16,8 @@
 # installed from PyPI (see docs/JETSON_ENVIRONMENT.md):
 #   tensorrt, cv2 (OpenCV), Jetson.GPIO, CUDA runtime, pycuda
 #
-# Verified on: L4T R36.5.0 (JetPack 6.x), Ubuntu 22.04.5, Python 3.10.12,
+# Verified on: L4T R36.5.2 (JetPack 6.2.3, nvidia-jetpack 6.2.3+b81),
+#              Ubuntu 22.04.5, Python 3.10.12,
 #              Jetson Orin Nano 8GB Super DevKit.
 
 # --- numpy: pinned to the last 1.x release ON PURPOSE -----------------------

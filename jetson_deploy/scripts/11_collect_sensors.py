@@ -37,7 +37,7 @@ REPO_ROOT = ROOT.parent
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-from sensors.collector import SensorCollector, write_run  # noqa: E402
+from sensors.collector import SensorCollector, default_thermal_device, write_run  # noqa: E402
 from sensors.snapshot import (  # noqa: E402
     FLIR_MAX_AGE_MS, SCHEMA_VERSION, WINDOW_TICKS,
 )
@@ -226,7 +226,8 @@ def create_parser() -> argparse.ArgumentParser:
     parser.add_argument("--save-ct-raw", action="store_true")
     parser.add_argument("--no-thermal-save", action="store_true")
     parser.add_argument("--ct-burst", type=float, default=0.5)
-    parser.add_argument("--thermal-device", default="/dev/video0")
+    parser.add_argument("--thermal-device", default=default_thermal_device(),
+                        help="default: the PureThermal by its /dev/v4l/by-id name, else /dev/video0")
     group = parser.add_mutually_exclusive_group()
     group.add_argument("--enable-sgp30", dest="disable_sgp30", action="store_false",
                        help="opt into SGP30; unresolved hardware stability (custom profile)")

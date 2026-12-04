@@ -273,7 +273,7 @@ jetson_deploy/results/sensor_collection/<RUN_ID>/     RUN_ID = UTC 타임스탬�
 --save-ct-raw       CT 원시 파형 NPZ 보존 (기본 off, scalar RMS 는 항상 저장)
 --no-thermal-save   thermal 프레임 저장 안 함 (scalar 는 계속 기록)
 --ct-burst SEC      tick 당 CT 캡처 길이 (기본 0.5)
---thermal-device    기본 /dev/video0
+--thermal-device    기본: /dev/v4l/by-id 의 PureThermal (없으면 /dev/video0)
 --enable-sgp30      기본 비활성 SGP30을 명시적으로 사용 (custom 프로파일)
 ```
 

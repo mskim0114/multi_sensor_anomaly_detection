@@ -71,6 +71,17 @@ SGP30_INTERVAL_FAIL_MS = 1500.0
 SCD30_STALE_AGE_MS = 4500.0
 FLIR_AGE_WARN_MS = 500.0
 
+# The PureThermal's /dev/videoN number follows USB plug order (after a replug
+# the ZED 2i can take video0), so the default is looked up by its by-id name.
+THERMAL_BY_ID_GLOB = "/dev/v4l/by-id/usb-GroupGets_PureThermal*-video-index0"
+THERMAL_FALLBACK_DEVICE = "/dev/video0"
+
+
+def default_thermal_device() -> str:
+    import glob
+    found = sorted(glob.glob(THERMAL_BY_ID_GLOB))
+    return found[0] if found else THERMAL_FALLBACK_DEVICE
+
 # --------------------------------------------------------------------------
 # Sensor profile for the 2026 official dataset.
 #
@@ -582,10 +593,10 @@ class ThermalWorker(threading.Thread):
     MODEL_HEIGHT = 120
     MODEL_WIDTH = 160
 
-    def __init__(self, device: str = "/dev/video0",
+    def __init__(self, device: str | None = None,
                  on_error: Callable[[str, BaseException, str | None], None] | None = None) -> None:
         super().__init__(name="thermal", daemon=True)
-        self.device = device
+        self.device = device or default_thermal_device()
         self._on_error = on_error
         self._stop_event = threading.Event()
         self._lock = threading.Lock()
@@ -1176,8 +1187,9 @@ class SensorCollector:
 
     def __init__(self, run_dir, duration_s: float, *, save_ct_raw: bool = False,
                  save_thermal: bool = True, ct_burst_s: float = 0.5,
-                 thermal_device: str = "/dev/video0",
+                 thermal_device: str | None = None,
                  enable_sgp30: bool = True) -> None:
+        thermal_device = thermal_device or default_thermal_device()
         self.run_dir = run_dir
         self.duration_s = duration_s
         self.save_ct_raw = save_ct_raw

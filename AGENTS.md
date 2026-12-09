@@ -131,6 +131,8 @@ ADS1115 conversion config write 등)
 **오류 처리**: 통신 오류가 나면 자동 retry loop를 만들거나 workaround를 구현하지 않는다.
 첫 오류를 그대로 보존하고 (operation, exception class, errno, 발생 시점, 그 전에 성공한 operation)
 보고하고 멈춘다.
+예외 1건(D-032, 사용자 승인 2026-12-08): SCD30 은 오류를 모두 기록한 뒤 다음 polling 에서 다시 읽고,
+연속 5회 실패해야 run 동안 비활성한다. 다른 센서에는 적용하지 않는다.
 
 **측정값 보정 금지**: calibration coefficient 생성, offset correction, noise subtraction,
 threshold 적용을 측정 스크립트가 자동으로 하지 않는다. 예상과 다른 값이 나와도 그대로 보고한다.

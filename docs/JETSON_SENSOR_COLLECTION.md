@@ -242,6 +242,8 @@ Lepton 은 주기적으로 **FFC(flat-field correction)** 셔터 동작 때문�
 
 루트 `AGENTS.md`에 따라 첫 통신 오류를 보존하고 수집을 멈춘다. operation, 예외 종류,
 errno, UTC/monotonic 시각, 직전 성공을 기록하며 자동 retry/reconnect는 하지 않는다.
+예외: SCD30 은 오류를 기록하고 다음 polling 에서 다시 읽으며, 연속 5회 실패하면 비활성한다
+(D-032). 모든 SCD30 오류는 `timing_report.json` 의 `scd30_errors` 에 남는다.
 저장 queue 유실·쓰기 실패·종료 실패·누락 chunk·sequence gap도 성공으로 처리하지 않는다.
 오류 전 원시 데이터는 보존하고 최종 보고서에 실패를 남긴다.
 

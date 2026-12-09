@@ -62,16 +62,44 @@ class CollectorErrorTests(unittest.TestCase):
         self.assertEqual(len(errors), 1)
         self.assertEqual(errors[0][0], "sgp30.prime")
 
-    def test_bus1_scd30_failure_disables_it_and_keeps_serving_sps30(self):
+    @staticmethod
+    def _run_bus1(scd, sps_polls: int):
+        """Run Bus1Worker against fakes until SPS30 has been polled `sps_polls` times."""
+        errors = []
+        worker = collector.Bus1Worker(
+            on_error=lambda operation, exc, previous: errors.append(operation))
+        worker.POLL_S = 0.0
+
+        class WorkingSps:
+            polls = 0
+
+            def read_data_ready_flag(self):
+                self.polls += 1
+                if self.polls >= sps_polls:
+                    worker._stop_event.set()
+                return True
+
+            def read_measurement_values_float(self):
+                return [float(i) for i in range(10)]
+
+        sps = WorkingSps()
+
+        def setup():
+            worker._scd = scd
+            worker._sps = sps
+
+        with mock.patch.object(worker, "_setup", side_effect=setup):
+            worker.run()
+        return worker, sps, errors
+
+    def test_bus1_scd30_persistent_failure_disables_it_and_keeps_serving_sps30(self):
         """A context sensor on the shared bus must not take SPS30 down with it.
 
         SCD30 is not a model input; SPS30 is. Before D-026 an SCD30 NACK
         returned from the worker, so the particulate channel died with it.
+        D-032: the SCD30 is disabled after SCD30_MAX_CONSECUTIVE_ERRORS
+        consecutive failed polls, and not polled again after that.
         """
-        errors = []
-        worker = collector.Bus1Worker(
-            on_error=lambda operation, exc, previous: errors.append(operation))
-
         class BrokenScd:
             calls = 0
 
@@ -79,35 +107,93 @@ class CollectorErrorTests(unittest.TestCase):
                 self.calls += 1
                 raise OSError(errno.EREMOTEIO, "synthetic SCD30 failure")
 
-        class WorkingSps:
-            polls = 0
+        broken = BrokenScd()
+        worker, sps, errors = self._run_bus1(broken, sps_polls=20)
 
-            def read_data_ready_flag(self):
-                self.polls += 1
-                if self.polls >= 3:
-                    worker._stop_event.set()
-                return True
-
-            def read_measurement_values_float(self):
-                return [float(i) for i in range(10)]
-
-        broken, sps = BrokenScd(), WorkingSps()
-
-        def setup():
-            worker._scd = broken
-            worker._sps = sps
-
-        with mock.patch.object(worker, "_setup", side_effect=setup):
-            worker.run()
-
-        # polled once, then disabled: never retried
-        self.assertEqual(broken.calls, 1)
+        limit = collector.SCD30_MAX_CONSECUTIVE_ERRORS
+        self.assertEqual(broken.calls, limit)
         self.assertIsNone(worker._scd)
         self.assertEqual(errors, ["scd30.poll_and_read"])
         # SPS30 kept running after the SCD30 failure
-        self.assertGreaterEqual(sps.polls, 3)
+        self.assertGreaterEqual(sps.polls, 20)
         self.assertIsNotNone(worker.latest()[0])
         self.assertIsNotNone(worker.scd30_state.last_error)
+        report = worker.scd30_error_report()
+        self.assertTrue(report["disabled"])
+        self.assertEqual(report["error_total"], limit)
+        self.assertEqual(report["recovered_total"], 0)
+        self.assertEqual(report["max_consecutive_errors_seen"], limit)
+        self.assertEqual(report["first_error"]["errno"], errno.EREMOTEIO)
+        self.assertEqual(report["first_error"]["consecutive_errors"], 1)
+
+    def test_bus1_scd30_transient_failure_is_recorded_and_recovers(self):
+        """One dropped SCD30 transaction (D-032): recorded, then polling resumes."""
+        class FlakyScd:
+            calls = 0
+
+            def get_data_ready(self):
+                self.calls += 1
+                if self.calls == 2:
+                    raise OSError(errno.EREMOTEIO, "synthetic transient NACK")
+                return True
+
+            def read_measurement_data(self):
+                return 420.0, 21.5, 40.0
+
+        flaky = FlakyScd()
+        worker, _, errors = self._run_bus1(flaky, sps_polls=6)
+
+        self.assertIs(worker._scd, flaky)
+        self.assertEqual(errors, [])           # not disabled -> no context failure
+        self.assertIsNone(worker.scd30_state.last_error)
+        self.assertEqual(worker.scd30_state.consecutive_errors, 0)
+        self.assertGreaterEqual(flaky.calls, 6)
+        scd = worker.latest()[1]
+        self.assertEqual(scd.values["co2_ppm"], 420.0)
+        report = worker.scd30_error_report()
+        self.assertFalse(report["disabled"])
+        self.assertEqual(report["error_total"], 1)
+        self.assertEqual(report["recovered_total"], 1)
+        self.assertEqual(report["first_error"]["errno"], errno.EREMOTEIO)
+        self.assertEqual(report["first_error"]["recovered_after_errors"], 1)
+
+    def test_bus1_scd30_read_failing_every_time_still_disables(self):
+        """data-ready answers but the read always fails: these are consecutive errors."""
+        class ReadBroken:
+            calls = 0
+
+            def get_data_ready(self):
+                return True
+
+            def read_measurement_data(self):
+                self.calls += 1
+                raise OSError(errno.ETIMEDOUT, "synthetic read timeout")
+
+        broken = ReadBroken()
+        worker, _, errors = self._run_bus1(broken, sps_polls=20)
+        self.assertEqual(broken.calls, collector.SCD30_MAX_CONSECUTIVE_ERRORS)
+        self.assertIsNone(worker._scd)
+        self.assertEqual(errors, ["scd30.poll_and_read"])
+
+    def test_bus1_scd30_error_tick_reports_error_without_values(self):
+        """While an SCD30 error is open the tick is status=error, never the old value."""
+        with tempfile.TemporaryDirectory() as tmp:
+            instance = collector.SensorCollector(Path(tmp), 1, enable_sgp30=False)
+            bus1 = instance.bus1
+            bus1._publish("_sps30", {"pm2_5_ug_m3": 1.0})
+            bus1._publish("_scd30", {"co2_ppm": 500.0})
+            bus1._scd30_error(OSError(errno.EREMOTEIO, "synthetic"))
+            _, scd_obs = instance._observe_bus1()
+            self.assertEqual(scd_obs["status"], collector.STATUS_ERROR)
+            self.assertEqual(scd_obs["values"], {})
+            self.assertEqual(scd_obs["consecutive_errors"], 1)
+            bus1._scd30_poll_succeeded()
+            _, scd_obs = instance._observe_bus1()
+            self.assertNotEqual(scd_obs["status"], collector.STATUS_ERROR)
+            self.assertEqual(scd_obs["values"]["co2_ppm"], 500.0)
+            report = instance.timing_report()
+            self.assertEqual(report["scd30_errors"]["error_total"], 1)
+            self.assertEqual(report["scd30_errors"]["recovered_total"], 1)
 
     def test_context_sensor_error_is_recorded_without_stopping(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -180,6 +266,9 @@ class CollectorLifecycleTests(unittest.TestCase):
                 sps30_state = collector.SensorState("sps30")
                 scd30_state = collector.SensorState("scd30")
 
+                def scd30_error_report(self):
+                    return {}
+
                 def start(self):
                     raise RuntimeError("synthetic thread start failure")
 
@@ -238,6 +327,9 @@ class CollectorLifecycleTests(unittest.TestCase):
             class SpsOnlyBus:
                 startup_error = None
                 scd30_state = collector.SensorState("scd30")
+
+                def scd30_error_report(self):
+                    return {}
 
                 def latest(self):
                     return collector.Reading({"pm1_0_ug_m3": 1.0}, 0), None
@@ -348,6 +440,9 @@ class CollectorTimingTests(unittest.TestCase):
                 startup_error = None
                 sps30_state = collector.SensorState("sps30")
                 scd30_state = collector.SensorState("scd30")
+
+                def scd30_error_report(self):
+                    return {}
 
                 def latest(self):
                     return reading, reading

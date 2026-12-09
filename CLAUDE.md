@@ -50,6 +50,7 @@ Python 실행은 런처를 쓴다. plain `python3` 를 쓰지 않는다.
   전에는 DTBO/DTS 를 수동 생성/수정하지 않는다 — `docs/JETSON_SPI_BME680_SETUP.md`
 - `i2cset` / `i2cdump` / `devmem` 금지
 - 센서 오류 시 자동 retry나 workaround를 만들지 말고 첫 오류를 보존해 보고한다
+  (예외: SCD30 만 연속 5회 실패까지 다음 polling 에서 다시 읽는다 — decisions.md D-032)
 - 측정값에 calibration / offset correction / threshold 를 자동 적용하지 않는다
 
 ## 3. SERVER-TRAINING 에서 작업할 때

@@ -69,6 +69,15 @@ SGP30_INTERVAL_WARN_HIGH_MS = 1100.0
 SGP30_INTERVAL_FAIL_MS = 1500.0
 
 SCD30_STALE_AGE_MS = 4500.0
+# SCD30 exception to the first-error policy (decisions.md D-032). On /dev/i2c-1
+# the SCD30 drops roughly one transaction in 7,000 (Errno 121 / 110) and the
+# very next transaction succeeds (2026-12-08 bench test: 18 of 18 recovered on
+# the first retry, SPS30 on the same bus 0 errors in ~130,000). So an SCD30
+# error is recorded and the sensor is polled again on the next 250 ms poll;
+# only this many consecutive failed polls disable it for the rest of the run.
+SCD30_MAX_CONSECUTIVE_ERRORS = 5
+# Every SCD30 error is counted; the first this many are kept in full.
+SCD30_ERROR_EVENTS_KEPT = 200
 FLIR_AGE_WARN_MS = 500.0
 
 # The PureThermal's /dev/videoN number follows USB plug order (after a replug
@@ -107,6 +116,12 @@ def default_thermal_device() -> str:
 # polled again, so this is a one-way transition and not a retry. Acquisition
 # continues on the model-input sensors, and every later tick reports the
 # disabled sensor as status=error carrying that first error.
+#
+# Exception, SCD30 only (D-032, user-approved 2026-12-08): a single SCD30 error
+# is recorded and the sensor is polled again on the next poll; it is disabled
+# only after SCD30_MAX_CONSECUTIVE_ERRORS consecutive failed polls. Every error
+# is kept in Bus1Worker.scd30_error_report() (first error in full), ticks during
+# an error report status=error without values, and no value is carried over.
 #
 # A failing component that is not named a context sensor - the ADS1115 owner,
 # the bus 1 worker, the chunk writer - is fatal. Unknown means fatal.
@@ -413,6 +428,12 @@ class Bus1Worker(threading.Thread):
         self._sps = None
         self._scd = None
         self.startup_error: str | None = None
+        # SCD30 error evidence (D-032). Written only by the worker thread.
+        self.scd30_error_total = 0
+        self.scd30_recovered_total = 0
+        self.scd30_max_consecutive_errors = 0
+        self.scd30_error_events: list[dict] = []
+        self.scd30_disabled = False
         # Physical identity, read once at setup. Only values actually returned
         # by the device are stored; nothing is synthesised.
         self.identity: dict[str, dict] = {}
@@ -501,6 +522,59 @@ class Bus1Worker(threading.Thread):
         with self._lock:
             return self._sps30, self._scd30
 
+    # -- SCD30 error handling (D-032) ----------------------------------------
+    def _scd30_error(self, exc: BaseException) -> None:
+        """Record one failed SCD30 poll; disable the sensor after too many in a row."""
+        state = self.scd30_state
+        record = _error_record("scd30.poll_and_read", exc, state.last_successful_operation)
+        state.fail(exc)
+        record["consecutive_errors"] = state.consecutive_errors
+        with self._lock:
+            self.scd30_error_total += 1
+            self.scd30_max_consecutive_errors = max(
+                self.scd30_max_consecutive_errors, state.consecutive_errors)
+            if len(self.scd30_error_events) < SCD30_ERROR_EVENTS_KEPT:
+                self.scd30_error_events.append(record)
+        if state.consecutive_errors < SCD30_MAX_CONSECUTIVE_ERRORS:
+            return
+        # `_scd` is cleared, so it is never polled again and
+        # `scd30_state.last_error` makes every later tick report status=error.
+        self._scd = None
+        self.scd30_disabled = True
+        if self._on_error is not None:
+            self._on_error("scd30.poll_and_read", exc, state.last_successful_operation)
+
+    def _scd30_poll_succeeded(self) -> None:
+        """A whole poll went through after failed ones: close the error episode."""
+        state = self.scd30_state
+        if state.consecutive_errors == 0:
+            return
+        with self._lock:
+            self.scd30_recovered_total += 1
+            for record in reversed(self.scd30_error_events):
+                if "recovered_after_errors" in record:
+                    break
+                record["recovered_after_errors"] = state.consecutive_errors
+        state.consecutive_errors = 0
+        state.last_error = None
+
+    def scd30_error_report(self) -> dict:
+        with self._lock:
+            events = [dict(e) for e in self.scd30_error_events]
+            return {
+                "policy": (f"an SCD30 error is recorded and the sensor is polled again on the "
+                           f"next poll; {SCD30_MAX_CONSECUTIVE_ERRORS} consecutive failed polls "
+                           f"disable it for the rest of the run (D-032)"),
+                "max_consecutive_errors_allowed": SCD30_MAX_CONSECUTIVE_ERRORS,
+                "error_total": self.scd30_error_total,
+                "recovered_total": self.scd30_recovered_total,
+                "max_consecutive_errors_seen": self.scd30_max_consecutive_errors,
+                "disabled": self.scd30_disabled,
+                "first_error": events[0] if events else None,
+                "events": events,
+                "events_truncated": self.scd30_error_total > len(events),
+            }
+
     # -- loop --------------------------------------------------------------
     def run(self) -> None:
         try:
@@ -516,22 +590,20 @@ class Bus1Worker(threading.Thread):
                 try:
                     if self._scd.get_data_ready():
                         co2, temp, rh = self._scd.read_measurement_data()
+                        self._scd30_poll_succeeded()
                         self._publish("_scd30", {
                             "co2_ppm": float(co2),
                             "temperature_c": float(temp),
                             "humidity_pct": float(rh),
                         })
                         self.scd30_state.ok("scd30.read_measurement_data")
+                    else:
+                        self._scd30_poll_succeeded()
                 except Exception as exc:
-                    # Context sensor: disable it and keep serving SPS30, which
-                    # is a model input. `_scd` is cleared, so it is never polled
-                    # again and `scd30_state.last_error` makes every later tick
-                    # report status=error (see _observe_bus1).
-                    self.scd30_state.fail(exc)
-                    self._scd = None
-                    if self._on_error is not None:
-                        self._on_error("scd30.poll_and_read", exc,
-                                       self.scd30_state.last_successful_operation)
+                    # Context sensor: SPS30 (a model input) is always served.
+                    # The SCD30 is polled again next time unless this was the
+                    # SCD30_MAX_CONSECUTIVE_ERRORS-th failure in a row (D-032).
+                    self._scd30_error(exc)
 
             if self._sps is not None:
                 try:
@@ -1760,8 +1832,12 @@ class SensorCollector:
                 "context_sensors": sorted(CONTEXT_SENSORS),
                 "rule": ("an error on a model-input sensor ends acquisition; an error on "
                          "a context sensor disables that sensor for the rest of the run "
-                         "and is never retried, and acquisition continues"),
+                         "and is never retried, and acquisition continues; exception: "
+                         f"SCD30 is disabled only after {SCD30_MAX_CONSECUTIVE_ERRORS} "
+                         "consecutive failed polls and every error is kept in "
+                         "scd30_errors (D-032)"),
             },
+            "scd30_errors": self.bus1.scd30_error_report(),
             "shutdown_errors": list(self.shutdown_errors),
             "master": {
                 "snapshot_count": self.snapshot_count,

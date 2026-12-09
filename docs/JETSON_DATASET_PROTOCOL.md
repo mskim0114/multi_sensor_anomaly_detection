@@ -576,6 +576,11 @@ tick 270 부터 normal 같은 label 을 자동 부여하지 않는다. `observed
   (다시 polling 하지 않으므로 retry 가 아니다) 수집은 계속한다. 이후 모든 tick 은 그 센서를
   `status=error` 로 기록하고, `timing_report.json` 의 `context_sensor_failures` 와
   `failure_policy` 에 첫 오류가 영구 보존된다. 이름이 등록되지 않은 구성요소의 오류는 치명적이다
+- **SCD30 예외 (2026-12-08, D-032).** SCD30 은 I2C 트랜잭션 약 7,000 회에 1 회 응답을 놓치고
+  바로 다음 트랜잭션은 성공한다. 그래서 SCD30 오류는 기록만 하고 다음 polling(250 ms 후)에서 다시 읽으며,
+  **연속 5 회** 실패해야 run 동안 비활성한다. 오류가 열린 동안의 tick 은 `status=error` 이고 값이 없다
+  (이전 값을 채우지 않는다). 모든 오류(첫 오류는 전문, 최대 200 건 상세)와 복구 횟수는
+  `timing_report.json` 의 `scd30_errors` 에 남는다. 다른 context 센서는 위 규칙 그대로다
 - collector 는 **관측 사실만 기록한다.** 추정·보간·정규화·라벨 유도를 하지 않는다
 
 ---

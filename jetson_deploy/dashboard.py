@@ -275,7 +275,11 @@ class Handler(BaseHTTPRequestHandler):
             return
         assets = {"/": ("index.html", "text/html; charset=utf-8"),
                   "/app.js": ("app.js", "text/javascript; charset=utf-8"),
-                  "/style.css": ("style.css", "text/css; charset=utf-8")}
+                  "/style.css": ("style.css", "text/css; charset=utf-8"),
+                  # Experimental digital-twin view of the same /api/state data
+                  "/twin": ("twin.html", "text/html; charset=utf-8"),
+                  "/twin.js": ("twin.js", "text/javascript; charset=utf-8"),
+                  "/twin.css": ("twin.css", "text/css; charset=utf-8")}
         if self.path not in assets:
             self.respond(404, {"error": "Not found"})
             return
@@ -324,6 +328,7 @@ def main(argv=None):
         identity = process_identity(os.getpid())
         volatile_json(connection, {"url": url, "identity": identity, "mode": "replay" if app.replay else "live"})
         print(f"Jetson sensor dashboard: {url}\n"
+              f"Digital twin (experimental): http://127.0.0.1:{server.server_port}/twin#token={app.token}\n"
               "Open this URL in the Jetson browser. Start/Stop controls collection.\n"
               "Closing this dashboard does not stop collection; use collect.sh stop.", flush=True)
         try:

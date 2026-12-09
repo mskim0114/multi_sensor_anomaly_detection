@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <meta name="referrer" content="no-referrer">
+  <title>센서 디지털 트윈 · Factory Safety</title>
+  <link rel="stylesheet" href="/twin.css">
+  <script src="/twin.js" defer></script>
+</head>
+<body>
+  <header class="bar">
+    <div><span class="eyebrow">FACTORY SAFETY / JETSON · EXPERIMENTAL</span><h1>센서 디지털 트윈</h1></div>
+    <div class="status"><span id="mode" class="pill">연결 대기</span><span id="seq">—</span><time id="stamp">—</time><a href="/">대시보드</a></div>
+  </header>
+  <main class="layout">
+    <section class="stage">
+      <canvas id="scene" aria-label="센서 모듈 3D 장면"></canvas>
+      <div id="overlay" class="overlay" hidden></div>
+      <div class="hint">드래그: 회전 · 휠: 확대 · 더블클릭: 시점 초기화 <button id="spin" type="button">자동 회전</button></div>
+    </section>
+    <aside class="side">
+      <h2>실시간 값</h2>
+      <dl id="values"></dl>
+      <h2>표시 규칙</h2>
+      <ul class="legend">
+        <li><i class="led ok"></i>정상·신선</li><li><i class="led stale"></i>지연</li>
+        <li><i class="led off"></i>비활성</li><li><i class="led err"></i>오류</li>
+      </ul>
+      <p class="note">입자 수 ∝ PM2.5, 안개 농도 ∝ CO₂, 케이블 펄스 속도 ∝ CT1 전류, 설비 앞면 = FLIR 프레임. 색 기준은 화면 표시용이며 판정 기준이 아닙니다.</p>
+    </aside>
+  </main>
+</body>
+</html>

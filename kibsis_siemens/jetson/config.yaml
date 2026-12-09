@@ -1,0 +1,98 @@
+# Confidential - Siemens AG
+# Disclosed under the KIbSIS/AIADWS NDA.
+# Provided solely for the joint demonstrator activities.
+
+extensions:
+  file_storage:
+    directory: /var/lib/otelcol/queue # create manually: sudo mkdir -p /var/lib/otelcol/queue && sudo chown -R otelcol-contrib:otelcol-contrib /var/lib/otelcol
+receivers:
+  hostmetrics:
+    collection_interval: 1s
+    scrapers:
+      cpu:
+        metrics:
+          system.cpu.utilization:
+            enabled: true
+      memory:
+        metrics:
+          system.memory.utilization:
+            enabled: true      
+      network:
+      process:
+        mute_process_exe_error: true
+        exclude:
+          names: ["kworker.*"]
+          match_type: regexp
+        metrics:
+          # --- Gauges (already instantaneous, no conversion needed) ---
+          process.cpu.utilization:
+            enabled: true
+          process.memory.usage:
+            enabled: true
+          process.memory.utilization:
+            enabled: true
+          process.threads:
+            enabled: true
+          process.open_file_descriptors:
+            enabled: true
+          process.paging.faults:
+            enabled: true          # Gauge (minor/major page fault rate)
+
+          # --- Sums → converted to delta via cumulativetodelta processor ---
+          process.disk.io:
+            enabled: true          # bytes read/written
+          process.context_switches:
+            enabled: true          # voluntary/involuntary
+          process.signals_pending:
+            enabled: false         # rarely useful
+
+          # --- Disabled (cumulative, no meaningful delta) ---
+          process.cpu.time:
+            enabled: false         # cpu.utilization is sufficient
+
+processors:
+  memory_limiter:
+    limit_mib: 512
+    check_interval: 5s        
+    # limit memory usage to 512 MB
+  cumulativetodelta:
+    # automatically applies only to Sum metrics, Gauges pass through unchanged            
+  resource:
+    attributes:
+      - key: host.name
+        value: "jetson-keti"
+        action: upsert
+    # add resource attributes for identification
+  batch:
+    timeout: 10s                  # sends every 10 seconds...
+    send_batch_size: 1000         # ... or every 1000 data points (is only a trigger, not a general limitation) 
+    send_batch_max_size: 500000   # take a big value here
+
+exporters:
+  # OTLP via gRPC + gzip → most compact transmission
+  otlp/grpc:
+    endpoint: "10.252.219.59:4317"
+    compression: gzip
+    tls:
+      ca_file: /etc/otelcol-contrib/certs/ca.crt
+      cert_file: /etc/otelcol-contrib/certs/client.crt
+      key_file: /etc/otelcol-contrib/certs/client.key
+    sending_queue:
+      enabled: true
+      storage: file_storage # disk based!
+      num_consumers: 2 # Only relevant if one or more batches could not be sent out due to a connection loss
+      queue_size: 500000
+    retry_on_failure:
+      enabled: true
+
+service:
+  extensions: [file_storage]
+  pipelines:
+    metrics:
+      receivers: [hostmetrics]
+      processors:
+        - memory_limiter
+        - cumulativetodelta
+        - resource
+        - batch
+      exporters: [otlp/grpc]    

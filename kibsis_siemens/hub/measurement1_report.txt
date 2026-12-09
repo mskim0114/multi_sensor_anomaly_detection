@@ -1,0 +1,22 @@
+== hub finish 2026-12-07T10:02:34Z
+-- receiver log since 18:59 (tail)
+12월 07 19:00:20 keti-Precision-7920-Tower python[715299]: [Parquet]  10000 rows  →  parquet_data/metrics_20261207_100020_ad8fc771b1564cba93bb899a3729de42.parquet
+12월 07 19:00:22 keti-Precision-7920-Tower python[715299]: [Parquet]  10000 rows  →  parquet_data/metrics_20261207_100022_8978964a14204add91527d5f07a8769c.parquet
+12월 07 19:00:24 keti-Precision-7920-Tower python[715299]: [Parquet]  10000 rows  →  parquet_data/metrics_20261207_100024_e6491bdf5ed14757bd2784e25e27a5fe.parquet
+12월 07 19:00:27 keti-Precision-7920-Tower python[715299]: [Parquet]  10000 rows  →  parquet_data/metrics_20261207_100027_9af78c760ce147b9b5abf10d63666cc4.parquet
+12월 07 19:01:27 keti-Precision-7920-Tower python[715299]: [Parquet]   2596 rows  →  parquet_data/metrics_20261207_100127_3fe53ffaa58e48bf8be9f9e0048e3ad9.parquet
+receiver after stop: inactive
+12월 07 19:02:34 keti-Precision-7920-Tower python[715299]: [Main] Receiver drained; rejected old points: 0. Collector queue completion is unconfirmed; capture is incomplete until independently verified.
+write errors during test: 0
+242M	/home/keti/kibsis/data_storage_and_control/store_data/parquet_data
+-- newest file (Siemens helper)
+Neueste Datei: /home/keti/kibsis/data_storage_and_control/store_data/parquet_data/metrics_20261207_100127_3fe53ffaa58e48bf8be9f9e0048e3ad9.parquet
+Payload-Hash: OK
+Signatur: OK
+-- all files
+files: 3623  rows: 36214180
+first point: 2026-12-07T07:26:49.733716+00:00  last point: 2026-12-07T10:00:26.873491+00:00
+host.name: ['jetson-keti']  peer CN: ['jetson-keti']
+metric names (17): process.context_switches process.cpu.utilization process.memory.usage process.memory.utilization process.memory.virtual process.open_file_descriptors process.paging.faults process.threads system.cpu.time system.cpu.utilization system.memory.usage system.memory.utilization system.network.connections system.network.dropped system.network.errors system.network.io system.network.packets
+files failing hash/signature: 0
+verify_all rc=0

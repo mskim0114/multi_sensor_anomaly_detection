@@ -1,0 +1,16 @@
+# Jetson system information (collected 2026-12-08)
+model: NVIDIA Jetson Orin Nano Engineering Reference Developer Kit Super
+architecture: aarch64
+kernel: 5.15.199-tegra
+os: Ubuntu 22.04.5 LTS
+l4t: # R36 (release), REVISION: 5.2, GCID: 46426093, BOARD: generic, EABI: aarch64, DATE: Thu Jul 16 18:56:22 UTC 2026
+jetpack: 6.2.3+b81
+power mode: NV Power Mode: MAXN_SUPER
+cpu cores: 6
+ram: 7607 MiB total
+root fs: 234G total, 124G free
+otelcol-contrib: otelcol-contrib version 0.150.1
+openssl (Jetson system): OpenSSL 3.0.2 15 Mar 2022 (Library: OpenSSL 3.0.2 15 Mar 2022)
+process io accounting: /proc/self/io absent
+network: Wi-Fi, Jetson address 192.168.0.4 behind a NAT router; seen by the server as 10.252.219.153
+time sync: NTPSynchronized=yes

@@ -1,0 +1,22 @@
+# Server system information (collected 2026-12-08)
+os: Ubuntu 22.04.5 LTS
+architecture: x86_64
+kernel: 6.8.0-149-generic
+cpu: Intel(R) Xeon(R) Silver 4214R CPU @ 2.40GHz, 48 logical cores
+ram: 187 GiB total
+parquet storage: /dev/nvme1n1p4, 908G total, 556G free
+system openssl: OpenSSL 3.0.2 15 Mar 2022 (Library: OpenSSL 3.0.2 15 Mar 2022) (no ML-DSA-65)
+openssl used by receiver: OpenSSL 3.6.3 9 Jun 2026 (Library: OpenSSL 3.6.3 9 Jun 2026) (Miniconda, first on PATH of the receiver service)
+python used by receiver: Python 3.12.13 (venv created from Miniconda)
+receiver packages:
+  cffi==2.1.1
+  cryptography==51.0.1
+  grpcio==1.86.0
+  opentelemetry-proto==1.46.1
+  protobuf==7.36.2
+  pyarrow==26.0.1
+  pycparser==3.12
+  typing_extensions==4.16.0
+server address used by the Jetson: 10.252.219.59:4317 (firewall rule: TCP 4317 allowed only from 10.252.219.153)
+time sync: NTPSynchronized=yes
+receiver service: systemd user unit keti-metrics-receiver (no sudo available to the operating account); not enabled at boot

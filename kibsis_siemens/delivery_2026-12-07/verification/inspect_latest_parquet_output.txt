@@ -1,0 +1,206 @@
+Neueste Datei: /home/keti/kibsis/data_storage_and_control/store_data/parquet_data/metrics_20261207_100127_3fe53ffaa58e48bf8be9f9e0048e3ad9.parquet
+
+== kibsis.manifest.version ==
+1
+
+== kibsis.manifest.json ==
+{
+  "created_at": "2026-12-07T10:01:27.931627+00:00",
+  "first_timestamp_unix_ns": 1796637626755592196,
+  "last_timestamp_unix_ns": 1796637626873294323,
+  "manifest_version": 1,
+  "payload_hash_sha256": "82c8d5ef0b86233c76ab4786978e63d94272269285edb61f536737774657428b",
+  "row_count": 2596,
+  "source_peer_count": 1,
+  "source_peers": [
+    {
+      "common_name": "jetson-keti",
+      "identity_key": "x509_subject_alternative_name",
+      "san": [
+        "jetson-keti",
+        "keti-kms",
+        "192.168.0.4"
+      ],
+      "subject": "CN=jetson-keti,O=KIbSIS Test,C=DE"
+    }
+  ]
+}
+
+== kibsis.signature.algorithm ==
+ml-dsa-65
+
+== kibsis.signature.value ==
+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
+
+== kibsis.signer.cert.pem ==
+-----BEGIN CERTIFICATE-----
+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
+vnf5OykV
+-----END CERTIFICATE-----
+
+
+== Verifikation ==
+Payload-Hash: OK
+Signatur: OK
+Signer-Zertifikat Subject: CN=raspi-B Parquet Signer,O=KIbSIS Test,C=DE
+
+== Schema fields ==
+- timestamp_unix_ns: int64
+- timestamp_utc: string
+- metric_name: string
+- metric_description: string
+- metric_unit: string
+- value_double: double
+- value_int: int64
+- attributes: string
+- resource_attributes: string
+- service_name: string
+- source_peer_subject: string
+- source_peer_common_name: string
+- source_peer_san: string
+- source_peer_identity_key: string
+
+== Erste 5 Zeilen ==
+[1]
+{
+  "timestamp_unix_ns": 1796637626755592196,
+  "timestamp_utc": "2026-12-07T10:00:26.755592+00:00",
+  "metric_name": "process.context_switches",
+  "metric_description": "Number of times the process has been context switched.",
+  "metric_unit": "{count}",
+  "value_double": 0.0,
+  "value_int": 0,
+  "attributes": "{\"type\": \"involuntary\"}",
+  "resource_attributes": "{\"process.pid\": 688, \"process.parent_pid\": 1, \"process.executable.name\": \"dbus-daemon\", \"process.executable.path\": \"/usr/bin/dbus-daemon\", \"process.command\": \"@dbus-daemon\", \"process.command_line\": \"@dbus-daemon --system --address=systemd: --nofork --nopidfile --systemd-activation --syslog-only\", \"process.owner\": \"messagebus\", \"host.name\": \"jetson-keti\"}",
+  "service_name": "unknown",
+  "source_peer_subject": "CN=jetson-keti,O=KIbSIS Test,C=DE",
+  "source_peer_common_name": "jetson-keti",
+  "source_peer_san": "[\"jetson-keti\", \"keti-kms\", \"192.168.0.4\"]",
+  "source_peer_identity_key": "x509_subject_alternative_name"
+}
+[2]
+{
+  "timestamp_unix_ns": 1796637626755592196,
+  "timestamp_utc": "2026-12-07T10:00:26.755592+00:00",
+  "metric_name": "process.context_switches",
+  "metric_description": "Number of times the process has been context switched.",
+  "metric_unit": "{count}",
+  "value_double": 0.0,
+  "value_int": 0,
+  "attributes": "{\"type\": \"voluntary\"}",
+  "resource_attributes": "{\"process.pid\": 688, \"process.parent_pid\": 1, \"process.executable.name\": \"dbus-daemon\", \"process.executable.path\": \"/usr/bin/dbus-daemon\", \"process.command\": \"@dbus-daemon\", \"process.command_line\": \"@dbus-daemon --system --address=systemd: --nofork --nopidfile --systemd-activation --syslog-only\", \"process.owner\": \"messagebus\", \"host.name\": \"jetson-keti\"}",
+  "service_name": "unknown",
+  "source_peer_subject": "CN=jetson-keti,O=KIbSIS Test,C=DE",
+  "source_peer_common_name": "jetson-keti",
+  "source_peer_san": "[\"jetson-keti\", \"keti-kms\", \"192.168.0.4\"]",
+  "source_peer_identity_key": "x509_subject_alternative_name"
+}
+[3]
+{
+  "timestamp_unix_ns": 1796637626755592196,
+  "timestamp_utc": "2026-12-07T10:00:26.755592+00:00",
+  "metric_name": "process.cpu.utilization",
+  "metric_description": "Percentage of total CPU time used by the process since last scrape, expressed as a value between 0 and 1. On the first scrape, no data point is emitted for this metric.",
+  "metric_unit": "1",
+  "value_double": 0.0,
+  "value_int": 0,
+  "attributes": "{\"state\": \"user\"}",
+  "resource_attributes": "{\"process.pid\": 688, \"process.parent_pid\": 1, \"process.executable.name\": \"dbus-daemon\", \"process.executable.path\": \"/usr/bin/dbus-daemon\", \"process.command\": \"@dbus-daemon\", \"process.command_line\": \"@dbus-daemon --system --address=systemd: --nofork --nopidfile --systemd-activation --syslog-only\", \"process.owner\": \"messagebus\", \"host.name\": \"jetson-keti\"}",
+  "service_name": "unknown",
+  "source_peer_subject": "CN=jetson-keti,O=KIbSIS Test,C=DE",
+  "source_peer_common_name": "jetson-keti",
+  "source_peer_san": "[\"jetson-keti\", \"keti-kms\", \"192.168.0.4\"]",
+  "source_peer_identity_key": "x509_subject_alternative_name"
+}
+[4]
+{
+  "timestamp_unix_ns": 1796637626755592196,
+  "timestamp_utc": "2026-12-07T10:00:26.755592+00:00",
+  "metric_name": "process.cpu.utilization",
+  "metric_description": "Percentage of total CPU time used by the process since last scrape, expressed as a value between 0 and 1. On the first scrape, no data point is emitted for this metric.",
+  "metric_unit": "1",
+  "value_double": 0.0,
+  "value_int": 0,
+  "attributes": "{\"state\": \"system\"}",
+  "resource_attributes": "{\"process.pid\": 688, \"process.parent_pid\": 1, \"process.executable.name\": \"dbus-daemon\", \"process.executable.path\": \"/usr/bin/dbus-daemon\", \"process.command\": \"@dbus-daemon\", \"process.command_line\": \"@dbus-daemon --system --address=systemd: --nofork --nopidfile --systemd-activation --syslog-only\", \"process.owner\": \"messagebus\", \"host.name\": \"jetson-keti\"}",
+  "service_name": "unknown",
+  "source_peer_subject": "CN=jetson-keti,O=KIbSIS Test,C=DE",
+  "source_peer_common_name": "jetson-keti",
+  "source_peer_san": "[\"jetson-keti\", \"keti-kms\", \"192.168.0.4\"]",
+  "source_peer_identity_key": "x509_subject_alternative_name"
+}
+[5]
+{
+  "timestamp_unix_ns": 1796637626755592196,
+  "timestamp_utc": "2026-12-07T10:00:26.755592+00:00",
+  "metric_name": "process.cpu.utilization",
+  "metric_description": "Percentage of total CPU time used by the process since last scrape, expressed as a value between 0 and 1. On the first scrape, no data point is emitted for this metric.",
+  "metric_unit": "1",
+  "value_double": 0.0,
+  "value_int": 0,
+  "attributes": "{\"state\": \"wait\"}",
+  "resource_attributes": "{\"process.pid\": 688, \"process.parent_pid\": 1, \"process.executable.name\": \"dbus-daemon\", \"process.executable.path\": \"/usr/bin/dbus-daemon\", \"process.command\": \"@dbus-daemon\", \"process.command_line\": \"@dbus-daemon --system --address=systemd: --nofork --nopidfile --systemd-activation --syslog-only\", \"process.owner\": \"messagebus\", \"host.name\": \"jetson-keti\"}",
+  "service_name": "unknown",
+  "source_peer_subject": "CN=jetson-keti,O=KIbSIS Test,C=DE",
+  "source_peer_common_name": "jetson-keti",
+  "source_peer_san": "[\"jetson-keti\", \"keti-kms\", \"192.168.0.4\"]",
+  "source_peer_identity_key": "x509_subject_alternative_name"
+}

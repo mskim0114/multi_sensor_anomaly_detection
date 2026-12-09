@@ -1,0 +1,8 @@
+# Confidential - Siemens AG
+# Disclosed under the KIbSIS/AIADWS NDA.
+# Provided solely for the joint demonstrator activities.
+
+pyarrow>=15.0.0
+grpcio>=1.62.0
+opentelemetry-proto>=1.24.0
+cryptography>=43.0.0

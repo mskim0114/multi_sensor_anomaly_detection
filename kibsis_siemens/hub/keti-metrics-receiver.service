@@ -1,0 +1,13 @@
+[Unit]
+Description=KETI metrics receiver (Siemens KIbSIS evaluation)
+After=network.target
+
+[Service]
+Type=simple
+WorkingDirectory=%h/kibsis/data_storage_and_control/store_data
+# conda OpenSSL 3.6 first on PATH: the receiver calls "openssl" for ML-DSA-65 signing
+Environment=PATH=%h/miniconda3/bin:/usr/local/bin:/usr/bin:/bin
+ExecStart=%h/kibsis/data_storage_and_control/store_data/.venv/bin/python -u store_data.py
+Restart=on-failure
+RestartSec=5
+UMask=0077

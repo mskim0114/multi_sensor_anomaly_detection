@@ -352,6 +352,77 @@ class ServiceTests(Base):
         self.assertEqual((made, control.read_status(self.runtime)["state"]), ([], "disabled"))
 
 
+class AiFakeCamera(FakeCamera):
+    """FakeCamera at a real 15 fps that also reports one person per AI call."""
+
+    def __init__(self, config):
+        super().__init__(config)
+        self.grabs = 0
+        self.detects = 0
+
+    def grab(self):
+        time.sleep(1 / 15)
+        self.grabs += 1
+        self.ns = time.monotonic_ns()
+        return self.ns, self.ns
+
+    def detect(self):
+        self.detects += 1
+        return [{"id": 3, "conf": 87.5, "state": "OK", "pos": [0.1, 0.2, 2.5], "vel": [0.0, 0.0, 0.0],
+                 "kp": [[0.1, 0.2, 2.5]] * 18, "kc": [90] * 18}]
+
+
+class AiMetadataTests(Base):
+    def test_config_accepts_ai_and_rejects_recording_nothing(self):
+        self.config_path.write_text(json.dumps({"enabled": True, "ai": "BODY_18", "image_every_s": 0}))
+        config = control.load_config(self.config_path)
+        self.assertEqual((config["enabled"], config.get("config_error")), (True, None))
+        self.config_path.write_text(json.dumps({"enabled": True, "ai": "NONE", "image_every_s": 0}))
+        self.assertIn("nothing would be recorded", control.load_config(self.config_path)["config_error"])
+        self.config_path.write_text(json.dumps({"enabled": True, "ai": "FACES"}))
+        self.assertFalse(control.load_config(self.config_path)["enabled"])
+
+    def test_people_lines_are_tick_stamped_and_images_follow_image_every(self):
+        run = self.run_dir()
+        session = self.session(run, t0=0, ai="BODY_18", image_every_s=3)
+        self.assertEqual(session.next_image_target_ns(SECOND + 1), 3 * SECOND)
+        self.assertFalse(session.wants(SECOND + 5_000_000))
+        self.assertTrue(session.wants(3 * SECOND + 5_000_000))
+        session.offer(3 * SECOND + 5_000_000, 1, np.zeros((4, 6, 3), np.uint8), None)
+        session.offer(9 * SECOND + 5_000_000, 2, np.zeros((4, 6, 3), np.uint8), None)
+        self.assertEqual(session.record["missed_ticks"], 1, "tick 6 was due and missing; ticks 4,5,7,8 were not due")
+        session.add_people(2 * SECOND + 40_000_000, 7, [{"id": 1}])
+        session.add_people(2 * SECOND + 540_000_000, 8, [])
+        record = session.close("test")
+        lines = [json.loads(l) for l in (run / "zed" / "people_01.jsonl").read_text().splitlines()]
+        self.assertEqual([(l["tick"], l["offset_ms"], l["n"]) for l in lines], [(2, 40.0, 1), (3, -460.0, 0)])
+        self.assertEqual((record["ai_results"], record["ai_people_lines"], record["ai_max_people"]), (2, 1, 1))
+        meta = json.loads((run / "zed" / "zed.json").read_text())
+        self.assertEqual(meta["files"]["people"], "people_SS.jsonl")
+
+    def test_metadata_only_service_drops_frames_and_writes_no_images(self):
+        run = self.run_dir(t0=time.monotonic_ns())
+        self.activate(run)
+        self.config_path.write_text(json.dumps({"enabled": True, "roots": self.roots, "ai": "BODY_18",
+                                                "ai_hz": 2, "image_every_s": 0}))
+        control.set_enabled(True, path=self.config_path)
+        camera = AiFakeCamera({})
+        rec = Recorder(camera_factory=lambda config: camera, encoder_factory=fake_encoder,
+                       config_path=self.config_path, status_root=self.runtime, poll_s=0.05, identity=me())
+        thread = threading.Thread(target=rec.run, daemon=True)
+        thread.start()
+        time.sleep(3.2)
+        control.set_enabled(False, path=self.config_path)
+        time.sleep(1.0)
+        rec.stop.set()
+        thread.join(5)
+        lines = (run / "zed" / "people_01.jsonl").read_text().splitlines()
+        self.assertTrue(5 <= len(lines) <= 8, f"about 2 AI results per second, got {len(lines)}")
+        self.assertLess(camera.grabs, 15, "frames between AI results are not grabbed (15 fps would be ~45)")
+        self.assertFalse((run / "zed" / "frames.csv").exists())
+        self.assertEqual(list((run / "zed").glob("seg_*")), [])
+
+
 class UploadGateTests(Base):
     def test_unit_waits_while_its_zed_recorder_writes(self):
         run = self.tmp / "runs" / "20261013T010000Z"

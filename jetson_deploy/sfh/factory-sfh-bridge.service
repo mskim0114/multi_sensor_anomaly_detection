@@ -1,0 +1,22 @@
+# systemd --user unit for the SFH bridge (live data -> SFH app 131 -> back to KETI, HTTPS only).
+#   cp jetson_deploy/sfh/factory-sfh-bridge.service ~/.config/systemd/user/
+#   systemctl --user daemon-reload && systemctl --user enable --now factory-sfh-bridge
+#   jetson_deploy/run_python.sh jetson_deploy/sfh/bridge.py status
+# Listens on loopback only (127.0.0.1:7843 public side, :7844 local). Nothing is reachable from outside
+# until a TLS tunnel / reverse proxy is put in front of 7843. Settings: ~/.config/factory_safety/sfh.json
+[Unit]
+Description=factory_safety SFH bridge (Route 2 relay for the SFH app; reads runs, never writes them)
+
+[Service]
+Type=simple
+ExecStart=%h/venvs/factory_runtime/bin/python -I %h/projects/factory_safety/jetson_deploy/sfh/bridge.py run
+Restart=on-failure
+RestartSec=10
+Environment=PYTHONNOUSERSITE=1
+Nice=10
+CPUWeight=20
+MemoryMax=300M
+MemorySwapMax=0
+
+[Install]
+WantedBy=default.target

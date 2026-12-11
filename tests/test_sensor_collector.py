@@ -157,6 +157,69 @@ class CollectorErrorTests(unittest.TestCase):
         self.assertEqual(report["first_error"]["errno"], errno.EREMOTEIO)
         self.assertEqual(report["first_error"]["recovered_after_errors"], 1)
 
+    def test_bus1_sps30_is_not_addressed_right_after_a_failed_scd30_poll(self):
+        """D-033: 2026-12-11 02:49:50 UTC an SCD30 timeout left the bus held and the
+        SPS30 read in the same poll failed (fatal). The SPS30 now waits for the next poll."""
+        order = []
+
+        class TimeoutOnceScd:
+            calls = 0
+
+            def get_data_ready(self):
+                self.calls += 1
+                order.append("scd")
+                if self.calls == 2:
+                    raise OSError(errno.ETIMEDOUT, "synthetic bus timeout")
+                return False
+
+        scd = TimeoutOnceScd()
+        errors = []
+        worker = collector.Bus1Worker(on_error=lambda op, exc, prev: errors.append(op))
+        worker.POLL_S = 0.0
+
+        class Sps:
+            polls = 0
+
+            def read_data_ready_flag(self):
+                self.polls += 1
+                order.append("sps")
+                if self.polls >= 3:
+                    worker._stop_event.set()
+                return False
+
+        def setup():
+            worker._scd, worker._sps = scd, Sps()
+
+        with mock.patch.object(worker, "_setup", side_effect=setup):
+            worker.run()
+        self.assertEqual(order, ["scd", "sps", "scd", "scd", "sps", "scd", "sps"])
+        self.assertEqual(errors, [])
+        self.assertIsNone(worker.sps30_state.last_error)
+        report = worker.scd30_error_report()
+        self.assertEqual(report["sps30_polls_deferred"], 1)
+        self.assertEqual(report["recovered_total"], 1)
+
+    def test_bus1_sps30_error_is_still_fatal_on_the_first_one(self):
+        class OkScd:
+            def get_data_ready(self):
+                return False
+
+        errors = []
+        worker = collector.Bus1Worker(on_error=lambda op, exc, prev: errors.append(op))
+        worker.POLL_S = 0.0
+
+        class BadSps:
+            def read_data_ready_flag(self):
+                raise OSError(errno.ETIMEDOUT, "synthetic SPS30 timeout")
+
+        def setup():
+            worker._scd, worker._sps = OkScd(), BadSps()
+
+        with mock.patch.object(worker, "_setup", side_effect=setup):
+            worker.run()
+        self.assertEqual(errors, ["sps30.poll_and_read"])
+        self.assertIsNotNone(worker.sps30_state.last_error)
+
     def test_bus1_scd30_read_failing_every_time_still_disables(self):
         """data-ready answers but the read always fails: these are consecutive errors."""
         class ReadBroken:

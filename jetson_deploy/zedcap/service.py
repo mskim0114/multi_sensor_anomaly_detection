@@ -15,7 +15,7 @@ import time
 from pathlib import Path
 
 from . import control
-from .recorder import Session, read_tick_clock, utc_now
+from .recorder import Session, encode_depth_png, read_tick_clock, utc_now
 
 GRAB_FAILURE_S = 5.0          # no frame for this long ends the session with an error
 CLOCK_WAIT_S = 30.0           # how long to wait for the collector's first snapshot
@@ -133,6 +133,17 @@ class Recorder:
             last_preview = 0.0
             grabs = 0
             rate_start = time.monotonic()
+            with_ai = config.get("ai", "NONE") != "NONE"
+            ai_period_ns = int(1e9 / int(config.get("ai_hz", 2)))
+            next_ai_ns = time.monotonic_ns()
+            # Every frame is grabbed only when an image is saved at every tick and no AI runs. Otherwise
+            # the loop sleeps between AI results and image windows: the SDK drops the frames in between
+            # (no retrieve, no AI, no JPEG), which is where the CPU/GPU saving comes from.
+            throttled = with_ai or int(config.get("image_every_s", 1)) != 1
+            frame_ns_period = int(1e9 / max(1, int(config["fps"])))
+            live_period_ns = int(float(config.get("live_every_s", 0)) * 1e9)
+            next_live_ns = time.monotonic_ns()
+            live_seq = 0
             while True:
                 now = time.monotonic()
                 if now - last_check >= 0.5:
@@ -141,6 +152,20 @@ class Recorder:
                     if stop:
                         reason = stop
                         break
+                if throttled:
+                    now_ns = time.monotonic_ns()
+                    wake = [now_ns + 500_000_000]           # stop checks still run twice a second
+                    if with_ai:
+                        wake.append(next_ai_ns)
+                    if live_period_ns:
+                        wake.append(next_live_ns)
+                    target = session.next_image_target_ns(now_ns)
+                    if target is not None:                 # open the window 1.5 frames before the tick
+                        wake.append(target - frame_ns_period * 3 // 2)
+                    sleep_ns = min(wake) - now_ns
+                    if sleep_ns > 0:
+                        self.stop.wait(sleep_ns / 1e9)
+                        continue
                 grabbed = camera.grab()
                 if grabbed is None:
                     if time.monotonic() - last_frame > GRAB_FAILURE_S:
@@ -151,8 +176,31 @@ class Recorder:
                 last_frame = time.monotonic()
                 grabs += 1
                 frame_ns, image_ns = grabbed
-                if session.wants(frame_ns):
+                if with_ai and time.monotonic_ns() >= next_ai_ns:
+                    session.add_people(frame_ns, image_ns, camera.detect())
+                    next_ai_ns += ai_period_ns
+                    if next_ai_ns < time.monotonic_ns():   # fell behind: restart the schedule, never burst
+                        next_ai_ns = time.monotonic_ns() + ai_period_ns
+                live_due = bool(live_period_ns) and time.monotonic_ns() >= next_live_ns
+                wanted = session.wants(frame_ns)
+                if wanted or live_due:
                     left, depth, imu = camera.retrieve()
+                if live_due:
+                    next_live_ns += live_period_ns
+                    if next_live_ns < time.monotonic_ns():     # fell behind: never burst
+                        next_live_ns = time.monotonic_ns() + live_period_ns
+                    live_seq += 1
+                    frame = {"run_id": run["run_id"], "seq": live_seq, "frame_ns": frame_ns, "image_ns": image_ns,
+                             "utc": utc_now(), "w": int(left.shape[1]), "h": int(left.shape[0]),
+                             "jpeg_b64": base64.b64encode(encode(left)).decode("ascii")}
+                    if depth is not None:
+                        frame.update(depth_w=int(depth.shape[1]), depth_h=int(depth.shape[0]), depth_unit="mm",
+                                     depth_png_b64=base64.b64encode(encode_depth_png(depth)).decode("ascii"))
+                    try:
+                        control.write_live(frame, self.status_root)
+                    except OSError:
+                        pass                                # live view is best effort; recording continues
+                if wanted:
                     tick = session.offer(frame_ns, image_ns, left, depth, imu)
                     if tick is not None and now - last_preview >= float(config["preview_every_s"]):
                         last_preview = now
@@ -162,6 +210,7 @@ class Recorder:
                 record = session.record
                 self.publish(frames=record["frames"], missed_ticks=record["missed_ticks"],
                              last_tick=record["last_tick"], bytes_written=session.bytes_written,
+                             ai_results=record.get("ai_results"), ai_max_people=record.get("ai_max_people"),
                              grab_fps=round(grabs / elapsed, 1) if elapsed > 0 else None)
                 if elapsed >= 10:
                     grabs, rate_start = 0, time.monotonic()

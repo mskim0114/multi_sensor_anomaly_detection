@@ -1,0 +1,14 @@
+[Unit]
+Description=factory_safety black box: keep only the newest collected data (budget in ~/.config/factory_safety/blackbox.json), restart 1-hour runs in continuous mode
+
+[Service]
+Type=simple
+Environment=PYTHONNOUSERSITE=1
+ExecStart=%h/projects/factory_safety/jetson_deploy/run_python.sh %h/projects/factory_safety/jetson_deploy/blackbox/blackbox.py run
+Restart=on-failure
+RestartSec=30
+Nice=10
+IOSchedulingClass=idle
+
+[Install]
+WantedBy=default.target

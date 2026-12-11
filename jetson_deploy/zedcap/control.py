@@ -29,9 +29,18 @@ DEFAULT_CONFIG = {
     "jpeg_quality": 85,
     "segment_frames": 60,            # frames per segment file pair (one minute at 1 Hz)
     "preview_every_s": 10,           # thumbnail for the hub's live page
+    # --- AI metadata (2026-12-09). NONE keeps the image-only recorder exactly as before.
+    "ai": "NONE",                    # NONE | BODY_18 | BODY_34 (skeleton) | PERSON (box + 3D position only)
+    "ai_hz": 2,                      # AI results per second; frames in between are dropped, not processed
+    "ai_confidence": 40,             # SDK detection confidence threshold (1..99)
+    "image_every_s": 1,              # save a left JPEG every N collector ticks; 0 = no images at all
+    # --- live stream for the SFH bridge (2026-12-11). 0 keeps the recorder exactly as before.
+    "live_every_s": 0,               # publish the newest left JPEG (+ depth PNG when depth is on) every N s
+                                     # to the private RAM preview dir (zed-live.json); 0 = off, 0.2 = 5 Hz
     "roots": [str(REPO / "dataset"), str(REPO / "jetson_deploy" / "results" / "sensor_collection")],
 }
 RESOLUTIONS = ("HD720", "HD1080", "HD2K", "VGA")
+AI_MODES = ("NONE", "BODY_18", "BODY_34", "PERSON")
 DEPTH_MODES = ("NONE", "PERFORMANCE", "QUALITY", "ULTRA", "NEURAL_LIGHT", "NEURAL")
 
 
@@ -55,16 +64,24 @@ def load_config(path: Path = CONFIG_PATH) -> dict:
         problems.append(f"resolution must be one of {RESOLUTIONS}")
     if config["depth_mode"] not in DEPTH_MODES:
         problems.append(f"depth_mode must be one of {DEPTH_MODES}")
+    if config["ai"] not in AI_MODES:
+        problems.append(f"ai must be one of {AI_MODES}")
     for key, low, high in (("fps", 1, 100), ("jpeg_quality", 30, 100), ("segment_frames", 1, 600),
-                           ("preview_every_s", 1, 3600)):
+                           ("preview_every_s", 1, 3600), ("ai_hz", 1, 30), ("ai_confidence", 1, 99),
+                           ("image_every_s", 0, 3600)):
         value = config[key]
         if isinstance(value, bool) or not isinstance(value, int) or not low <= value <= high:
             problems.append(f"{key} must be an integer in {low}..{high}")
+    live = config["live_every_s"]
+    if isinstance(live, bool) or not isinstance(live, (int, float)) or not (live == 0 or 1 / 30 <= live <= 3600):
+        problems.append("live_every_s must be 0 or a number in 0.034..3600")
     size = config["depth_size"]
     if not (isinstance(size, list) and len(size) == 2 and all(isinstance(v, int) and 16 <= v <= 4096 for v in size)):
         problems.append("depth_size must be [width, height]")
     if not (isinstance(config["roots"], list) and all(isinstance(r, str) for r in config["roots"])):
         problems.append("roots must be a list of paths")
+    if not problems and config["ai"] == "NONE" and config["image_every_s"] == 0:
+        problems.append("ai is NONE and image_every_s is 0: nothing would be recorded")
     if problems:
         return dict(json.loads(json.dumps(DEFAULT_CONFIG)), enabled=False, config_error="; ".join(problems))
     return config
@@ -110,6 +127,14 @@ def runtime_root(create: bool = False) -> Path:
         if not stat.S_ISDIR(info.st_mode) or info.st_uid != uid or info.st_mode & 0o077:
             raise PermissionError(f"preview directory must be private and user-owned: {root}")
     return root
+
+
+LIVE_NAME = "zed-live.json"           # newest frame for the SFH bridge (RAM only, overwritten in place)
+
+
+def write_live(frame: dict, root: Path | None = None) -> None:
+    root = root if root is not None else runtime_root(create=True)
+    _atomic_text(root / LIVE_NAME, json.dumps(frame, separators=(",", ":")))
 
 
 def write_status(status: dict, root: Path | None = None) -> None:

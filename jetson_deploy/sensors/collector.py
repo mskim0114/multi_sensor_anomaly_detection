@@ -434,6 +434,9 @@ class Bus1Worker(threading.Thread):
         self.scd30_max_consecutive_errors = 0
         self.scd30_error_events: list[dict] = []
         self.scd30_disabled = False
+        # D-033: SPS30 polls skipped because the SCD30 transaction just before
+        # them failed (the bus may still be held). Not an SPS30 retry.
+        self.sps30_polls_deferred = 0
         # Physical identity, read once at setup. Only values actually returned
         # by the device are stored; nothing is synthesised.
         self.identity: dict[str, dict] = {}
@@ -573,6 +576,9 @@ class Bus1Worker(threading.Thread):
                 "first_error": events[0] if events else None,
                 "events": events,
                 "events_truncated": self.scd30_error_total > len(events),
+                "sps30_polls_deferred": self.sps30_polls_deferred,
+                "sps30_defer_policy": ("after a failed SCD30 poll the SPS30 is not addressed in the "
+                                       "same poll; it is polled at the next one (D-033)"),
             }
 
     # -- loop --------------------------------------------------------------
@@ -586,6 +592,7 @@ class Bus1Worker(threading.Thread):
             return
 
         while not self._stop_event.is_set():
+            scd_failed = False
             if self._scd is not None:
                 try:
                     if self._scd.get_data_ready():
@@ -604,8 +611,16 @@ class Bus1Worker(threading.Thread):
                     # The SCD30 is polled again next time unless this was the
                     # SCD30_MAX_CONSECUTIVE_ERRORS-th failure in a row (D-032).
                     self._scd30_error(exc)
+                    scd_failed = True
 
-            if self._sps is not None:
+            if scd_failed and self._sps is not None:
+                # D-033: an SCD30 timeout can leave /dev/i2c-1 held for a moment
+                # (kernel: "I2C transfer timed out" / "failed to clear bus"). The
+                # SPS30 is not addressed into that bus state; its next poll is
+                # POLL_S later. Its own errors stay fatal on the first one (D-026).
+                with self._lock:
+                    self.sps30_polls_deferred += 1
+            elif self._sps is not None:
                 try:
                     if self._plain(self._sps.read_data_ready_flag()):
                         v = [self._plain(x) for x in self._sps.read_measurement_values_float()]

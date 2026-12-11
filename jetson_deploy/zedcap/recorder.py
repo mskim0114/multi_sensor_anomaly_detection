@@ -7,6 +7,11 @@ Layout (schema ``zed-v1``)::
     <run>/zed/seg_SS_NNNNN_left.npz            left_jpeg uint8 (all JPEGs back to back), left_offsets int64 (N+1)
     <run>/zed/seg_SS_NNNNN_depth.npz           depth_mm uint16 (N, H, W): 0 = no data, 65535 = beyond range
                                                (only when depth_mode is not NONE; the default is left RGB only)
+    <run>/zed/people_SS.jsonl                  only when ai is not NONE: one JSON line per AI result
+                                               (ai_hz per second): tick, offset_ms, frame times, people[]
+
+Images are optional (``image_every_s``: 0 = none, N = the frame of every N-th tick). With
+``ai`` set and images off, only the small people_SS.jsonl is written (metadata only).
 
 Tick alignment: the collector schedules tick n at ``t0 + n * 1 s`` on CLOCK_MONOTONIC, and t0 is the
 ``target_monotonic_ns`` of its first snapshot. The first frame captured within half a frame period
@@ -85,6 +90,8 @@ class Session:
         self.tolerance = int(tolerance_ns if tolerance_ns is not None else 0.5e9 / fps + 5e6)
         self.segment_frames = int(config.get("segment_frames", 60))
         self.with_depth = config.get("depth_mode", "NONE") != "NONE"
+        self.image_every = int(config.get("image_every_s", 1))
+        self.with_ai = config.get("ai", "NONE") != "NONE"
         self._lock = threading.Lock()                 # record/meta are shared with the writer
         meta = self._load_meta()
         for earlier in meta.get("sessions", []):
@@ -105,8 +112,20 @@ class Session:
                                          "beyond_range": BEYOND_RANGE,
                                          "size": list(config.get("depth_size", [640, 360]))}
                          if self.with_depth else None,
-                         files={"index": "frames.csv", "left": "seg_SS_NNNNN_left.npz (left_jpeg, left_offsets)",
-                                "depth": "seg_SS_NNNNN_depth.npz (depth_mm)" if self.with_depth else None})
+                         files={"index": "frames.csv" if self.image_every else None,
+                                "left": "seg_SS_NNNNN_left.npz (left_jpeg, left_offsets)" if self.image_every else None,
+                                "depth": "seg_SS_NNNNN_depth.npz (depth_mm)"
+                                if self.with_depth and self.image_every else None,
+                                "people": "people_SS.jsonl" if self.with_ai else None},
+                         people_format={"line": "{tick, offset_ms, frame_monotonic_ns, image_timestamp_ns, n, people}",
+                                        "person": "id (tracking id), conf (0-100), state (tracking state), "
+                                                  "pos/vel [x,y,z] m and m/s in the left-camera frame, "
+                                                  "kp [[x,y,z]|null per keypoint] + kc [0-100|null] (skeleton), "
+                                                  "or dims [w,h,l] m (PERSON)",
+                                        "tick": "nearest collector tick (t0 + n s); offset_ms = frame - tick target"}
+                         if self.with_ai else None)
+        if self.with_ai:
+            self.record.update(ai_results=0, ai_max_people=0, ai_people_lines=0)
         self.meta.setdefault("sessions", []).append(self.record)
         self._write_meta()
         self.segment = 0                               # next segment number handed to the writer
@@ -117,6 +136,11 @@ class Session:
         self._queue: queue.Queue = queue.Queue(maxsize=3)
         self._writer = threading.Thread(target=self._write_loop, name="zed-writer", daemon=True)
         self._writer.start()
+        self._people = None
+        self._people_synced = time.monotonic()
+        if self.with_ai:
+            self.people_path = self.dir / f"people_{self.number:02d}.jsonl"
+            self._people = open(self.people_path, "a", encoding="utf-8")
 
     def _load_meta(self) -> dict:
         try:
@@ -148,7 +172,38 @@ class Session:
         return tick, offset / 1e6
 
     def wants(self, frame_monotonic_ns: int) -> bool:
-        return self.tick_for(frame_monotonic_ns) is not None
+        if not self.image_every:
+            return False
+        chosen = self.tick_for(frame_monotonic_ns)
+        return chosen is not None and chosen[0] % self.image_every == 0
+
+    def next_image_target_ns(self, now_ns: int) -> int | None:
+        """Monotonic target of the next tick whose frame will be saved (None when images are off)."""
+        if not self.image_every:
+            return None
+        tick = max(0, -(-(now_ns - self.t0 - self.tolerance) // self.period))
+        if self.last_tick is not None:
+            tick = max(tick, self.last_tick + 1)
+        tick = -(-tick // self.image_every) * self.image_every
+        return self.t0 + tick * self.period
+
+    def add_people(self, frame_monotonic_ns: int, image_timestamp_ns: int, people: list) -> None:
+        """One AI result -> one line of people_SS.jsonl (flushed now, fsynced at most every 10 s)."""
+        delta = frame_monotonic_ns - self.t0
+        tick = int(round(delta / self.period))
+        line = {"tick": tick, "offset_ms": round((delta - tick * self.period) / 1e6, 1),
+                "frame_monotonic_ns": int(frame_monotonic_ns), "image_timestamp_ns": int(image_timestamp_ns),
+                "n": len(people), "people": people}
+        self._people.write(json.dumps(line, separators=(",", ":")) + "\n")
+        self._people.flush()
+        now = time.monotonic()
+        if now - self._people_synced >= 10:
+            os.fsync(self._people.fileno())
+            self._people_synced = now
+        with self._lock:
+            self.record["ai_results"] += 1
+            self.record["ai_people_lines"] += 1 if people else 0
+            self.record["ai_max_people"] = max(self.record["ai_max_people"], len(people))
 
     def offer(self, frame_monotonic_ns: int, image_timestamp_ns: int, left_rgb, depth_m, imu: dict | None = None):
         """Store this frame if it belongs to the next tick. Returns the tick or None."""
@@ -165,8 +220,8 @@ class Session:
                  "depth": depth_to_mm(depth_m) if self.with_depth else None,
                  **{f: imu.get(f) for f in FRAME_FIELDS if f.startswith("imu_")}}
         with self._lock:
-            if self.last_tick is not None:
-                self.record["missed_ticks"] += tick - self.last_tick - 1
+            if self.last_tick is not None:          # only ticks that should have had an image count
+                self.record["missed_ticks"] += (tick - self.last_tick) // max(1, self.image_every) - 1
             else:
                 self.record["first_tick"] = tick
             self.record["frames"] += 1
@@ -238,6 +293,12 @@ class Session:
         try:
             self.flush()
         finally:
+            if self._people is not None:
+                try:
+                    self._people.flush()
+                    os.fsync(self._people.fileno())
+                finally:
+                    self._people.close()
             self._queue.put(None)
             self._writer.join()
             with self._lock:
@@ -247,6 +308,16 @@ class Session:
                 self.meta["status"] = "complete"
             self._write_meta()
         return self.record
+
+
+def encode_depth_png(depth) -> bytes:
+    """Depth (float32 metres, NaN/inf where unknown) -> 16-bit PNG in millimetres, 0 = unknown."""
+    from PIL import Image
+    mm = np.nan_to_num(np.asarray(depth, dtype=np.float32) * 1000.0, nan=0.0, posinf=0.0, neginf=0.0)
+    mm = np.clip(mm, 0, 65535).astype(np.uint16)
+    buffer = io.BytesIO()
+    Image.fromarray(mm).save(buffer, "PNG")
+    return buffer.getvalue()
 
 
 def encode_jpeg_pillow(quality: int, size: tuple[int, int] | None = None):

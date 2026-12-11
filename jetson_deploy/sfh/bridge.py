@@ -76,7 +76,9 @@ DEFAULTS = {
     "queue_items": 20000,                  # items waiting for the app; oldest dropped beyond this
     "queue_mb": 100,                       # ... or beyond this many MB queued + in flight (images are large);
                                            # keeps the process well inside its MemoryMax=300M (200 MB measured 291 MB)
-    "resend_after_s": 30,                  # in-flight items not back after this are sent again
+    "resend_after_s": 600,                 # in-flight items not acked after this are sent again (a broken
+                                           # stream resends at once; 30 s caused duplicate floods when the
+                                           # SFH->PC leg was slower than the Jetson->SFH leg, 2026-12-11)
     "returned_dir": str(ROOT / "results" / "sfh_returned"),
 }
 KEEPALIVE_S = 15

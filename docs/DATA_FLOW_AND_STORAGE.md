@@ -94,7 +94,7 @@ Jetson 과 SFH 는 스트리밍만 하고, 석우 PC 의 통합 수집기가 받
 | m | 지멘스 hostmetrics (otelcol) | 5 s | **5 s, 전체 지표(약 4,200 점) + 상위 50 프로세스** | JSON → zlib | 277 KB → 27.8 KB (10×) | ≈5.6 KB/s |
 | i | ZED 2i 왼쪽 카메라 672×376 | VGA 15 fps (저장은 10 s에 1장) | **1 Hz JPEG** | base64 제거, JPEG 바이트 그대로 | 40 KB → 30 KB (1.3×) | ≈30 KB/s |
 | d | ZED 2i Depth | 1 Hz (PERFORMANCE) | **1 Hz, 320×180 16-bit PNG, mm 단위** | base64 제거, PNG 바이트 그대로 | 38 KB → 28.5 KB (1.3×) | ≈28 KB/s |
-| 합계 | | | | | | **≈80 KB/s** (JSON 이었을 때 ≈170 KB/s, 실측 166–187) |
+| 합계 | | | | | | **실측 91 KB/s** (같은 시간 JSON 이었다면 199 KB/s, 2.2×; 2026-12-11 15:33 4분 평균) |
 
 - **무손실이다.** PC 수집기 1.1 이 frame 을 풀면 JSON 경로와 바이트 단위로 같은 레코드가 저장된다(실제 표본 6 종 왕복 검증).
 - **하위 호환.** bridge 는 `GET /stream?fmt=bin` 을 요청한 앱(0.0.5)에만 frame 을 보내고 0.0.4 이하엔 JSON 을 보낸다.
